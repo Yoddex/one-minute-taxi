@@ -887,6 +887,15 @@
                     }, 800);
                 }
 
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden' && pendingCloudContent) {
+                        clearTimeout(saveTimeout);
+                        const toUpload = pendingCloudContent;
+                        pendingCloudContent = null;
+                        saveDataToCloud(toUpload);
+                    }
+                });                
+
                 async function saveDataToCloud(contentString) {
                     if (!contentString || !GIST_TOKEN || GIST_TOKEN.trim() === '') return;
                     if (isSyncing) {
@@ -975,8 +984,14 @@
 
                         if (res.ok) {
                             const gistData = await res.json();
-                            if (gistData && gistData.files && gistData.files[GIST_FILENAME]) {
-                                const remoteParsed = JSON.parse(gistData.files[GIST_FILENAME].content);
+                            const file = gistData && gistData.files && gistData.files[GIST_FILENAME];
+                            if (file) {
+                                let rawContent = file.content;
+                                if (file.truncated && file.raw_url) {
+                                    const rawRes = await fetch(`${file.raw_url}?t=${Date.now()}`, { headers: authHeaders });
+                                    rawContent = await rawRes.text();
+                                }
+                                const remoteParsed = JSON.parse(rawContent);
                                 const remoteTimestamp = Number(remoteParsed.lastModified || 0);
 
                                 if (!localCache || remoteTimestamp > localTimestamp) {
