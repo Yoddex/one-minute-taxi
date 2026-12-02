@@ -3121,14 +3121,11 @@ async function downloadClientInvoicePDF(clientName) {
 
             // --- BULLETPROOF DATE NORMALIZATION & CUTOFF LOGIC (Nov 2 cutoff) ---
             const now = new Date();
-            const cutoffDateObj = now.getDate() >= 5
-                ? new Date(now.getFullYear(), now.getMonth(), 5)
-                : new Date(now.getFullYear(), now.getMonth() - 1, 5);
+            const curYear = now.getFullYear();
+            const curMonth = String(now.getMonth() + 1).padStart(2, '0');
+            const cutoffString = `${curYear}-${curMonth}-05`;
 
-            const cutYear = cutoffDateObj.getFullYear();
-            const cutMonth = String(cutoffDateObj.getMonth() + 1).padStart(2, '0');
-            const cutoffString = `${cutYear}-${cutMonth}-05`;
-            const cutoffMonthName = cutoffDateObj.toLocaleString('en-US', { month: 'short' });
+            const cutoffMonthName = new Date(now.getFullYear(), now.getMonth(), 5).toLocaleString('en-US', { month: 'short' });
 
             function normalizeDateStr(dateInput) {
                 if (!dateInput) return '';
