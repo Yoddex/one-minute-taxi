@@ -853,162 +853,151 @@
         });
 
         const GIST_ID = '4b24b64201689fafff4c45239530ae77';
-                let isSyncing = false;
-                let saveTimeout = null;
-                let pendingCloudContent = null;
+        let isSyncing = false;
+        let saveTimeout = null;
+        let pendingCloudContent = null;
+        let lastCloudCheck = 0;
 
-                async function saveData() {
-                    const payload = {
-                        drivers,
-                        rides,
-                        payments,
-                        driverSettlements,
-                        clients,
-                        lastModified: Date.now()
-                    };
-                    const contentString = JSON.stringify(payload, null, 2);
+        async function saveData() {
+            const payload = {
+                drivers,
+                rides,
+                payments,
+                driverSettlements,
+                clients,
+                lastModified: Date.now()
+            };
+            const contentString = JSON.stringify(payload);
 
-                    // Save locally immediately so UI updates instantly
-                    localStorage.setItem('oneminute_taxi_offline_data', JSON.stringify(payload));
-                    localStorage.setItem('oneminute_gist_id', GIST_ID);
-                    cachedGistId = GIST_ID;
+            localStorage.setItem('oneminute_taxi_offline_data', contentString);
+            localStorage.setItem('oneminute_gist_id', GIST_ID);
+            cachedGistId = GIST_ID;
 
-                    if (!navigator.onLine || !GIST_TOKEN || GIST_TOKEN.trim() === '') {
-                        syncNeeded = true;
-                        return;
-                    }
+            if (!navigator.onLine || !GIST_TOKEN || GIST_TOKEN.trim() === '') {
+                syncNeeded = true;
+                return;
+            }
 
-                    pendingCloudContent = contentString;
-                    clearTimeout(saveTimeout);
-                    saveTimeout = setTimeout(() => {
-                        const toUpload = pendingCloudContent;
-                        pendingCloudContent = null;
-                        if (toUpload) saveDataToCloud(toUpload);
-                    }, 800);
-                }
+            pendingCloudContent = contentString;
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                const toUpload = pendingCloudContent;
+                pendingCloudContent = null;
+                if (toUpload) saveDataToCloud(toUpload);
+            }, 500);
+        }
 
-                document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'hidden' && pendingCloudContent) {
-                        clearTimeout(saveTimeout);
-                        const toUpload = pendingCloudContent;
-                        pendingCloudContent = null;
-                        saveDataToCloud(toUpload);
-                    }
-                });                
+        async function saveDataToCloud(contentString) {
+            if (!contentString || !GIST_TOKEN || GIST_TOKEN.trim() === '') return;
+            if (isSyncing) {
+                pendingCloudContent = contentString;
+                return;
+            }
 
-                async function saveDataToCloud(contentString) {
-                    if (!contentString || !GIST_TOKEN || GIST_TOKEN.trim() === '') return;
-                    if (isSyncing) {
-                        pendingCloudContent = contentString;
-                        return;
-                    }
-
-                    const authHeaders = {
+            isSyncing = true;
+            try {
+                const res = await fetch(`https://api.github.com/gists/${GIST_ID}`, {
+                    method: 'PATCH',
+                    headers: {
                         'Authorization': `Bearer ${GIST_TOKEN.trim()}`,
                         'Accept': 'application/vnd.github.v3+json',
                         'Content-Type': 'application/json'
-                    };
-
-                    isSyncing = true;
-                    try {
-                        const targetGistId = cachedGistId || localStorage.getItem('oneminute_gist_id') || GIST_ID;
-                        const patchRes = await fetch(`https://api.github.com/gists/${targetGistId}`, {
-                            method: 'PATCH',
-                            headers: authHeaders,
-                            body: JSON.stringify({
-                                description: 'One Minute Taxi Dispatch Data Backup',
-                                files: {
-                                    [GIST_FILENAME]: { content: contentString }
-                                }
-                            })
-                        });
-
-                        updateRateLimitHeaders(patchRes);
-                        if (patchRes.ok) {
-                            syncNeeded = false;
+                    },
+                    body: JSON.stringify({
+                        description: 'One Minute Taxi Dispatch Data Backup',
+                        files: {
+                            [GIST_FILENAME]: { content: contentString }
                         }
-                    } catch (e) {
-                        syncNeeded = true;
-                        console.warn('Background cloud save deferred:', e);
-                    } finally {
-                        isSyncing = false;
-                        if (pendingCloudContent) {
-                            const nextContent = pendingCloudContent;
-                            pendingCloudContent = null;
-                            saveDataToCloud(nextContent);
-                        }
-                    }
+                    })
+                });
+                updateRateLimitHeaders(res);
+                if (res.ok) syncNeeded = false;
+            } catch (e) {
+                syncNeeded = true;
+            } finally {
+                isSyncing = false;
+                if (pendingCloudContent) {
+                    const next = pendingCloudContent;
+                    pendingCloudContent = null;
+                    saveDataToCloud(next);
                 }
+            }
+        }
 
-                async function loadDataFromCloud() {
-                    let localCache = null;
-                    let localTimestamp = 0;
+        async function loadDataFromCloud(force = false) {
+            const now = Date.now();
+            if (!force && now - lastCloudCheck < 5000) return;
+            lastCloudCheck = now;
 
-                    localStorage.setItem('oneminute_gist_id', GIST_ID);
-                    cachedGistId = GIST_ID;
+            localStorage.setItem('oneminute_gist_id', GIST_ID);
+            cachedGistId = GIST_ID;
 
-                    const rawLocal = localStorage.getItem('oneminute_taxi_offline_data');
-                    if (rawLocal) {
-                        try {
-                            localCache = JSON.parse(rawLocal);
-                            localTimestamp = Number(localCache.lastModified || 0);
-                            drivers = localCache.drivers || [];
-                            rides = localCache.rides || [];
-                            payments = localCache.payments || [];
-                            driverSettlements = localCache.driverSettlements || [];
-                            clients = localCache.clients || [];
-                        } catch (err) {
-                            console.warn('Local cache parsing error', err);
-                        }
-                    }
+            let localCache = null;
+            let localTimestamp = 0;
+            const rawLocal = localStorage.getItem('oneminute_taxi_offline_data');
+            if (rawLocal) {
+                try {
+                    localCache = JSON.parse(rawLocal);
+                    localTimestamp = Number(localCache.lastModified || 0);
+                    drivers = localCache.drivers || [];
+                    rides = localCache.rides || [];
+                    payments = localCache.payments || [];
+                    driverSettlements = localCache.driverSettlements || [];
+                    clients = localCache.clients || [];
+                } catch (e) {}
+            }
 
-                    switchTab(activeTab || 'dashboard');
+            switchTab(activeTab || 'dashboard');
 
-                    if (!GIST_TOKEN || GIST_TOKEN.trim() === '' || !navigator.onLine) {
-                        return;
-                    }
+            if (!GIST_TOKEN || GIST_TOKEN.trim() === '' || !navigator.onLine) return;
 
-                    const authHeaders = {
+            try {
+                const res = await fetch(`https://api.github.com/gists/${GIST_ID}?t=${Date.now()}`, {
+                    headers: {
                         'Authorization': `Bearer ${GIST_TOKEN.trim()}`,
                         'Accept': 'application/vnd.github.v3+json'
-                    };
-
-                    try {
-                        const res = await fetch(`https://api.github.com/gists/${GIST_ID}?t=${Date.now()}`, { headers: authHeaders });
-                        updateRateLimitHeaders(res);
-
-                        const remaining = res.headers.get('x-ratelimit-remaining');
-                        if (remaining && parseInt(remaining, 10) === 0) {
-                            throw new Error('Rate limit exhausted.');
-                        }
-
-                        if (res.ok) {
-                            const gistData = await res.json();
-                            const file = gistData && gistData.files && gistData.files[GIST_FILENAME];
-                            if (file) {
-                                let rawContent = file.content;
-                                if (file.truncated && file.raw_url) {
-                                    const rawRes = await fetch(`${file.raw_url}?t=${Date.now()}`, { headers: authHeaders });
-                                    rawContent = await rawRes.text();
-                                }
-                                const remoteParsed = JSON.parse(rawContent);
-                                const remoteTimestamp = Number(remoteParsed.lastModified || 0);
-
-                                if (!localCache || remoteTimestamp > localTimestamp) {
-                                    drivers = remoteParsed.drivers || [];
-                                    rides = remoteParsed.rides || [];
-                                    payments = remoteParsed.payments || [];
-                                    driverSettlements = remoteParsed.driverSettlements || [];
-                                    clients = remoteParsed.clients || [];
-                                    localStorage.setItem('oneminute_taxi_offline_data', JSON.stringify(remoteParsed));
-                                    switchTab(activeTab || 'dashboard');
-                                }
-                            }
-                        }
-                    } catch (e) {
-                        console.warn('Cloud load skipped:', e.message);
                     }
+                });
+                updateRateLimitHeaders(res);
+                if (!res.ok) return;
+
+                const gistData = await res.json();
+                const file = gistData.files && gistData.files[GIST_FILENAME];
+                if (!file) return;
+
+                let rawText = file.content;
+                if (file.truncated && file.raw_url) {
+                    const rawRes = await fetch(`${file.raw_url}?t=${Date.now()}`);
+                    rawText = await rawRes.text();
                 }
+
+                const remote = JSON.parse(rawText);
+                const remoteTime = Number(remote.lastModified || 0);
+
+                if (!localCache || remoteTime > localTimestamp) {
+                    drivers = remote.drivers || [];
+                    rides = remote.rides || [];
+                    payments = remote.payments || [];
+                    driverSettlements = remote.driverSettlements || [];
+                    clients = remote.clients || [];
+                    localStorage.setItem('oneminute_taxi_offline_data', JSON.stringify(remote));
+                    switchTab(activeTab || 'dashboard');
+                }
+            } catch (e) {
+                console.warn('Cloud sync error:', e);
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && pendingCloudContent) {
+                clearTimeout(saveTimeout);
+                const toUpload = pendingCloudContent;
+                pendingCloudContent = null;
+                saveDataToCloud(toUpload);
+            } else if (document.visibilityState === 'visible') {
+                loadDataFromCloud();
+            }
+        });
 
         // --- BACKUP & RESTORE FUNCTIONS ---
         function exportData() {
