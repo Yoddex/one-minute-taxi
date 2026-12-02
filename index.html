@@ -859,16 +859,14 @@
         let lastCloudCheck = 0;
 
         async function saveData() {
-          const activeRides = rides.filter(r => !r.driverSettled || (r.type === 'On Tab' && r.tabStatus !== 'Paid'));
-          const payload = {
-              drivers,
-              rides: activeRides,
-              payments,
-              driverSettlements,
-              clients,
-              archivedCount: rides.length - activeRides.length,
-              lastModified: Date.now()
-          };
+            const payload = {
+                drivers,
+                rides,
+                payments,
+                driverSettlements,
+                clients,
+                lastModified: Date.now()
+            };
             const contentString = JSON.stringify(payload);
 
             localStorage.setItem('oneminute_taxi_offline_data', contentString);
@@ -977,32 +975,30 @@
                 const remoteTime = Number(remote.lastModified || 0);
 
                 if (!localCache || remoteTime > localTimestamp) {
-                                    drivers = remote.drivers || [];
-                                    const remoteRides = remote.rides || [];
-                                    const remoteIds = new Set(remoteRides.map(r => r.id));
-                                    const localOnlySettled = (rides || []).filter(r => r.driverSettled && !remoteIds.has(r.id));
-                                    rides = [...localOnlySettled, ...remoteRides];
-                                    payments = remote.payments || [];
-                                    driverSettlements = remote.driverSettlements || [];
-                                    clients = remote.clients || [];
-                                    localStorage.setItem('oneminute_taxi_offline_data', JSON.stringify(remote));
-                                    switchTab(activeTab || 'dashboard');
-                                }                
+                    drivers = remote.drivers || drivers;
+                    const remoteRides = remote.rides || [];
+                    const remoteIds = new Set(remoteRides.map(r => r.id));
+                    const keptLocalRides = (rides || []).filter(r => !remoteIds.has(r.id));
+                    rides = [...keptLocalRides, ...remoteRides];
+                    payments = remote.payments || payments;
+                    driverSettlements = remote.driverSettlements || driverSettlements;
+                    clients = remote.clients || clients;
+
+                    const mergedState = {
+                        drivers,
+                        rides,
+                        payments,
+                        driverSettlements,
+                        clients,
+                        lastModified: remoteTime
+                    };
+                    localStorage.setItem('oneminute_taxi_offline_data', JSON.stringify(mergedState));
+                    switchTab(activeTab || 'dashboard');
+                }
             } catch (e) {
                 console.warn('Cloud sync error:', e);
             }
-        }
-
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden' && pendingCloudContent) {
-                clearTimeout(saveTimeout);
-                const toUpload = pendingCloudContent;
-                pendingCloudContent = null;
-                saveDataToCloud(toUpload);
-            } else if (document.visibilityState === 'visible') {
-                loadDataFromCloud();
-            }
-        });
+        }        
 
         // --- BACKUP & RESTORE FUNCTIONS ---
         function exportData() {
