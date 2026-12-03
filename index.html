@@ -2729,6 +2729,11 @@ async function downloadClientInvoicePDF(clientName) {
             };
 
             rides.push(newRide);
+
+            if (type === 'On Tab' && client) {
+                            clearRecentClientClicked(client);
+                        }
+
             saveData();
             closeModal('add-ride-modal');
             document.getElementById('add-ride-form').reset();
@@ -3475,6 +3480,13 @@ async function downloadClientInvoicePDF(clientName) {
             const current = new Set(getClickedRecentClients());
             current.add(key);
             localStorage.setItem(RECENT_CLIENT_CLICK_KEY, JSON.stringify([...current]));
+        }
+
+        function clearRecentClientClicked(clientName) {
+            const key = String(clientName || '').trim().toLowerCase();
+            if (!key) return;
+            const filtered = getClickedRecentClients().filter(item => item !== key);
+            localStorage.setItem(RECENT_CLIENT_CLICK_KEY, JSON.stringify(filtered));
         }
 
         // 1. Render Recent Tab List (Grouped by client, sorted by newest activity)
