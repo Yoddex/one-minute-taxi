@@ -3121,11 +3121,14 @@ async function downloadClientInvoicePDF(clientName) {
 
             // --- BULLETPROOF DATE NORMALIZATION & CUTOFF LOGIC (Nov 2 cutoff) ---
             const now = new Date();
-            const curYear = now.getFullYear();
-            const curMonth = String(now.getMonth() + 1).padStart(2, '0');
-            const cutoffString = `${curYear}-${curMonth}-05`;
+            const cutoffDateObj = now.getDate() >= 5
+                ? new Date(now.getFullYear(), now.getMonth(), 5)
+                : new Date(now.getFullYear(), now.getMonth() - 1, 5);
 
-            const cutoffMonthName = new Date(now.getFullYear(), now.getMonth(), 5).toLocaleString('en-US', { month: 'short' });
+            const cutYear = cutoffDateObj.getFullYear();
+            const cutMonth = String(cutoffDateObj.getMonth() + 1).padStart(2, '0');
+            const cutoffString = `${cutYear}-${cutMonth}-05`;
+            const cutoffMonthName = cutoffDateObj.toLocaleString('en-US', { month: 'short' });
 
             function normalizeDateStr(dateInput) {
                 if (!dateInput) return '';
@@ -3454,6 +3457,26 @@ async function downloadClientInvoicePDF(clientName) {
             switchTab(activeTab);
         }
 
+        //green light on recent tabs
+        const RECENT_CLIENT_CLICK_KEY = 'omt_recent_client_clicked';
+
+        function getClickedRecentClients() {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(RECENT_CLIENT_CLICK_KEY) || '[]');
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function markRecentClientClicked(clientName) {
+            const key = String(clientName || '').trim().toLowerCase();
+            if (!key) return;
+            const current = new Set(getClickedRecentClients());
+            current.add(key);
+            localStorage.setItem(RECENT_CLIENT_CLICK_KEY, JSON.stringify([...current]));
+        }
+
         // 1. Render Recent Tab List (Grouped by client, sorted by newest activity)
         function renderRecentTab() {
             const filter = document.getElementById('tab-time-filter')?.value || 'this-week';
@@ -3461,6 +3484,8 @@ async function downloadClientInvoicePDF(clientName) {
             if (!container) return;
 
             const now = new Date();
+
+            const clickedClients = new Set(getClickedRecentClients());
 
             // Filter rides where payment type is 'Tab'
             const tabRides = rides.filter(r => {
@@ -3522,6 +3547,7 @@ async function downloadClientInvoicePDF(clientName) {
             // Map each client group into a clean, mobile-optimized card layout
             container.innerHTML = sortedClients.map((group) => {
                 const encodedName = encodeURIComponent(group.clientName);
+                const isClicked = clickedClients.has(group.clientName.trim().toLowerCase());
 
                 // Grab only the top 3 most recent rides for display
                 const visibleRides = group.rides.slice(0, 3);
@@ -3535,8 +3561,9 @@ async function downloadClientInvoicePDF(clientName) {
                                 <i class="fa-solid fa-user text-xs"></i> ${group.clientName}
                                 <span class="text-xs text-slate-400 font-normal">(${group.rides.length} total ride${group.rides.length > 1 ? 's' : ''})</span>
                             </h3>
-                            <button onclick="jumpToClientCard('${encodedName}')" class="bg-slate-900 hover:bg-slate-800 text-white text-xs px-3 py-1.5 rounded-xl font-semibold shadow-sm transition-all">
-                                Client &rarr;
+                            <button onclick="markRecentClientClicked(decodeURIComponent('${encodedName}')); jumpToClientCard('${encodedName}')" class="bg-slate-900 hover:bg-slate-800 text-white text-xs px-3 py-1.5 rounded-xl font-semibold shadow-sm transition-all inline-flex items-center gap-1.5">
+                                ${isClicked ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block shrink-0"></span>' : ''}
+                                <span>Client &rarr;</span>
                             </button>
                         </div>
 
