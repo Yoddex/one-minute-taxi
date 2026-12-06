@@ -2112,12 +2112,23 @@ async function downloadClientInvoicePDF(clientName) {
                 clients.push({ id: 'c_' + Date.now(), name: newName, phone: newPhone });
             }
 
-            // Update existing historical rides if name changed
-            if (originalName !== newName) {
-                rides.forEach(r => {
-                    if (r.client === originalName) r.client = newName;
-                });
-            }
+            // Update existing historical rides and payments if name changed
+                        if (originalName !== newName) {
+                            const oldKey = originalName.trim().toLowerCase();
+                            rides.forEach(r => {
+                                if ((r.client || '').trim().toLowerCase() === oldKey) {
+                                    r.client = newName;
+                                }
+                            });
+                            if (Array.isArray(payments)) {
+                                payments.forEach(p => {
+                                    if ((p.clientName || p.client || '').trim().toLowerCase() === oldKey) {
+                                        p.clientName = newName;
+                                        if (p.client) p.client = newName;
+                                    }
+                                });
+                            }
+                        }
 
             saveData();
             closeModal('edit-client-modal');
