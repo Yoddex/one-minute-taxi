@@ -976,10 +976,11 @@
 
                 if (!localCache || remoteTime > localTimestamp) {
                     drivers = remote.drivers || drivers;
-                    const remoteRides = remote.rides || [];
-                    const remoteIds = new Set(remoteRides.map(r => r.id));
-                    const keptLocalRides = (rides || []).filter(r => !remoteIds.has(r.id));
-                    rides = [...keptLocalRides, ...remoteRides];
+                    drivers = remote.drivers || drivers;
+                    rides = remote.rides || rides;
+                    payments = remote.payments || payments;
+                    driverSettlements = remote.driverSettlements || driverSettlements;
+                    clients = remote.clients || clients;
                     payments = remote.payments || payments;
                     driverSettlements = remote.driverSettlements || driverSettlements;
                     clients = remote.clients || clients;
